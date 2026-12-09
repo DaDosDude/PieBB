@@ -116,6 +116,8 @@ def update(**changes):
                 os.unlink(tmp)
             raise
         _cache["mtime"] = None
+    from . import pagecache  # guests' cached pages were made with the old settings
+    pagecache.clear()
 
 
 def layout_for(key):

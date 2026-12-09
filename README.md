@@ -37,6 +37,13 @@ and comments become replies. Replies are shown flat and in order, each quoting t
 - **Admin panel:** for PieFed site admins. Forum settings, a category layout editor (rename, hide, reorder),
   sign-up approvals, reports and the mod log, themes and custom CSS.
 - **Privacy:** an image proxy so other instances don't see your visitors' IPs, a strict CSP and CSRF protection.
+- **Scraper protection:** guests share a page cache and an image cache, so a crawler revisiting the same
+  pages costs PieFed nothing, plus limits per IP *and* for all guests together (page loads per minute,
+  pages and image fetches at a time), which a botnet spread over many addresses can't get around.
+  Over a limit a guest still gets the page when PieBB has an older copy of it, so a busy forum stays
+  readable, and a visitor who is reading keeps a budget of their own: they get a cookie with their
+  first page, which a crawler spread over thousands of one-shot addresses doesn't keep.
+  Members are never limited and never get a cached page.
 - **Times:** shown in each visitor's own timezone. The layout works on mobile.
 
 ## Quick start (Docker)
@@ -87,6 +94,72 @@ Settings live in `.env` (see `.env.example`):
 | `PIEFED_TIMEOUT` | Seconds to wait for PieFed (default `15`) |
 | `SECURE_COOKIES` | `1` (default); `0` only for testing over plain http |
 | `GUEST_RATE_LIMIT` | Page loads per minute per IP for guests (default `60`, `0` = off) |
+| `GUEST_GLOBAL_LIMIT` | Page loads per minute for **all** guests together (default `600`, `0` = off) |
+| `GUEST_RETURNING_LIMIT` | The same, but for guests who come back with the cookie from a page PieBB served them (default `600`) |
+| `GUEST_CONCURRENCY` | Guest pages built at the same time (default `8`, `0` = no limit) |
+| `GUEST_PAGE_CACHE` | Seconds a rendered page is reused for other guests (default `20`, `0` = off) |
+| `GUEST_STALE_FOR` | Seconds an older copy may still be served to a guest who would otherwise be turned away (default `86400`) |
+| `GUEST_WARM_PATHS` | Pages PieBB keeps in the cache itself, comma separated (default `/,/?view=flat`) |
+| `GUEST_BUSY_REDIRECT` | `1` (default) = send a guest with no cookie yet to the front page instead of a "too busy" page |
+| `GUEST_IMAGE_LIMIT` | Images per minute PieBB fetches for guests, cached ones excluded (default `240`, `0` = off) |
+| `GUEST_IMAGE_CONCURRENCY` | Guest image fetches at the same time (default `6`, `0` = no limit) |
+| `IMAGE_CACHE_MB` | Disk cache for proxied images (default `2048`, `0` = off) |
 | `IMAGE_PROXY` | `1` (default) = load remote images through PieBB |
 
-Admin settings and uploaded themes are stored in the `piebb-data` volume.
+Admin settings and uploaded themes are stored in the `piebb-data` volume, along with the page and
+image caches below.
+
+## Scrapers
+
+Content scrapers now come from thousands of home connections at once, each asking for only a few
+pages with an ordinary browser's user agent. Per-IP limits and proof-of-work don't stop that: every
+address they add buys them more. PieBB works the other way round, by capping what *all* guests
+together can cost, so their traffic costs your PieFed the same whether it arrives from ten addresses
+or ten thousand.
+
+Four things do the work, and all of them leave logged-in members alone:
+
+1. **A page cache for guests.** Every guest sees the same page, so PieBB keeps the rendered HTML for
+   `GUEST_PAGE_CACHE` seconds and serves it to the next one. Repeat crawls of the same thread then
+   never reach PieFed. Cached pages are served without spending any budget.
+2. **An image cache.** Each remote image is fetched once and kept on disk (`IMAGE_CACHE_MB`); images
+   that can't be fetched are remembered as broken for an hour, so they're not retried every time.
+3. **Shared budgets.** `GUEST_GLOBAL_LIMIT` pages per minute, `GUEST_CONCURRENCY` at a time, plus
+   `GUEST_IMAGE_LIMIT` and `GUEST_IMAGE_CONCURRENCY` for images. Over a budget, PieBB serves the last
+   copy of the page it has, up to 10 minutes old, and only otherwise a small "busy" page offering the
+   login. Nothing over a budget reaches PieFed.
+4. **A budget for people who are reading.** A guest gets a cookie with their first page (`piebb_v`,
+   a signed date, no identifier and nothing personal), and coming back with it draws on
+   `GUEST_RETURNING_LIMIT` instead, which can be generous. A crawler that uses each address once and
+   drops the cookie keeps paying from the shared budget, so a flood can't take pages away from
+   someone who is actually reading.
+5. **Somewhere to land.** PieBB keeps `GUEST_WARM_PATHS` in the cache itself, so the front page is
+   always free to serve even when the budget is spent, and serving it hands out the cookie. A guest
+   who has no cookie yet and asks for something PieBB can't afford to build is sent there rather
+   than shown an error (`GUEST_BUSY_REDIRECT`); from the front page they can carry on normally. A
+   visitor who already has a cookie keeps their place and gets the busy page in the forum's own
+   layout, which carries no cookie of its own.
+
+Anyone can get a cookie by asking for the front page, crawlers included, so the readers' budget is a
+cap rather than a free pass. If a crawler ever does keep cookies, you'll see guests holding one being
+turned away, and the answer is to lower `GUEST_RETURNING_LIMIT`, not the global one.
+
+The defaults suit a busy forum. For a small one, where nearly all real traffic is members, you can
+cut the budget for fresh connections right down and still leave readers plenty:
+
+```
+GUEST_GLOBAL_LIMIT=60        # one page a second for all new guests together
+GUEST_CONCURRENCY=2
+GUEST_RETURNING_LIMIT=600    # someone who is reading
+GUEST_PAGE_CACHE=120
+GUEST_IMAGE_LIMIT=60
+GUEST_IMAGE_CONCURRENCY=3
+```
+
+To see where you stand, count what guests cost in the last five minutes from your reverse proxy's
+log: it's the total request duration divided by 300. Under about 1 means PieBB is keeping less than
+one core busy. If PieFed is still loaded while that number is low, the traffic isn't coming through
+PieBB.
+
+As a last resort `LOGIN_REQUIRED=1` (also in the admin panel) gives guests nothing but the login
+page, which costs nothing at all.

@@ -4,7 +4,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from flask import (Blueprint, abort, current_app, flash, jsonify, redirect, render_template,
+from flask import (Blueprint, Response, abort, current_app, flash, jsonify, redirect, render_template,
                    request, session, url_for)
 
 from werkzeug.exceptions import HTTPException
@@ -41,8 +41,12 @@ def check_csrf():
         if not expected or not secrets.compare_digest(sent, expected):
             abort(400, "Form expired, go back and try again.")
     if not session.get("jwt") \
-            and request.endpoint not in ("bb.login", "static", "theme_file", "custom_css", "guard.robots", "img.image") \
+            and request.endpoint not in ("bb.login", "static", "theme_file", "custom_css", "guard.robots") \
             and (settings.get("login_required") or _private_for_guests()):
+        if request.endpoint == "img.image":
+            # images go to members only as well, but as an empty error: a redirect to a login page
+            # inside an <img> is pointless, and rendering one per image is what a scraper wants
+            return Response(b"", status=403, headers={"Cache-Control": "no-store"})
         if piefed.instance_is_private():
             flash(piefed.PRIVATE_MESSAGE)
         return redirect(url_for("bb.login", next=request.full_path))

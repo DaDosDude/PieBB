@@ -112,19 +112,29 @@ def auth():
 
 @app.before_request
 def require_valid_token():
-    if request.path != "/api/alpha/_calls" and auth() == "bad":
+    if not request.path.startswith("/api/alpha/_calls") and auth() == "bad":
         return err("incorrect_login")
 
 
 @app.before_request
 def log():
+    if request.path.startswith("/api/alpha/_calls"):
+        return
     calls.append((request.method, request.path, dict(request.args), request.get_json(silent=True),
                   request.headers.get("Authorization"), request.headers.get("X-Forwarded-For")))
 
 
 @app.get("/api/alpha/_calls")
 def get_calls():
+    if request.args.get("count"):  # how many requests since the last reset, for cache tests
+        return jsonify({"count": len(calls)})
     return jsonify(calls[-20:])
+
+
+@app.get("/api/alpha/_calls/reset")
+def reset_calls():
+    calls.clear()
+    return jsonify({"count": 0})
 
 
 @app.get("/api/alpha/site")

@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from flask import Flask, Response, abort, send_from_directory
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import guard, imgproxy, render, sharedcache
+from . import guard, imgcache, imgproxy, pagecache, render, sharedcache, warmer
 
 
 def _bool(v):
@@ -51,6 +51,22 @@ def create_app():
         FORUM_TITLE=env.get("FORUM_TITLE", ""),
         LOGIN_REQUIRED=_bool(env.get("LOGIN_REQUIRED", "0")),
         GUEST_RATE_LIMIT=_num(env.get("GUEST_RATE_LIMIT"), 60),
+        # limits for all guests together, whatever address they come from (0 = off)
+        GUEST_GLOBAL_LIMIT=_num(env.get("GUEST_GLOBAL_LIMIT"), 600),
+        # a budget of its own for visitors who come back with the cookie from a page we served them
+        GUEST_RETURNING_LIMIT=_num(env.get("GUEST_RETURNING_LIMIT"), 600),
+        GUEST_CONCURRENCY=_num(env.get("GUEST_CONCURRENCY"), 8),
+        GUEST_IMAGE_LIMIT=_num(env.get("GUEST_IMAGE_LIMIT"), 240),
+        GUEST_IMAGE_CONCURRENCY=_num(env.get("GUEST_IMAGE_CONCURRENCY"), 6),
+        # seconds a rendered page is reused for other guests (0 = off), and the image cache's size
+        GUEST_PAGE_CACHE=_num(env.get("GUEST_PAGE_CACHE"), 20),
+        # how old a cached page may be when the alternative is turning a guest away, and the pages
+        # PieBB keeps warm itself so visitors always have somewhere to land
+        GUEST_STALE_FOR=_num(env.get("GUEST_STALE_FOR"), 86400),
+        GUEST_WARM_PATHS=env.get("GUEST_WARM_PATHS", "/,/?view=flat"),
+        # 1 = send a guest who has no cookie yet to the front page instead of a "too busy" page
+        GUEST_BUSY_REDIRECT=_bool(env.get("GUEST_BUSY_REDIRECT", "1")),
+        IMAGE_CACHE_MB=_num(env.get("IMAGE_CACHE_MB"), 2048),
         WORKERS=_num(env.get("WEB_CONCURRENCY"), 1, minimum=1),
         TIMEZONE=_timezone(env.get("TIMEZONE", "Europe/Amsterdam")),
         DATA_DIR=env.get("DATA_DIR", "/data"),
@@ -68,6 +84,9 @@ def create_app():
         PERMANENT_SESSION_LIFETIME=timedelta(days=30),
     )
     sharedcache.configure(app.config["DATA_DIR"])
+    imgcache.configure(app.config["DATA_DIR"], app.config["IMAGE_CACHE_MB"])
+    pagecache.configure(app.config["DATA_DIR"], app.config["GUEST_PAGE_CACHE"])
+    warmer.start(app)
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     app.jinja_env.filters.update(

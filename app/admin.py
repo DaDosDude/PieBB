@@ -4,7 +4,7 @@ from functools import wraps
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
-from . import forums, piefed, settings, themes
+from . import forums, pagecache, piefed, settings, themes
 from .actions import load_moderation
 from .views import logged_in, me_info, page_arg
 
@@ -66,10 +66,12 @@ def theme_admin():
                 if not f or not f.filename:
                     raise ValueError("Choose a zip file first.")
                 created = themes.import_phpbb2(f.stream, f.filename)
+                pagecache.clear()  # the theme picker in the footer changes
                 flash("Imported: " + ", ".join(c["name"] for c in created) + ". Select it below to activate.")
             elif action == "delete":
                 slug = request.form.get("theme")
                 themes.delete(slug)
+                pagecache.clear()
                 if settings.get("theme") == slug:
                     settings.update(theme="subsilver")
                 flash("Theme deleted.")

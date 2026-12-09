@@ -13,12 +13,14 @@ import hashlib
 import hmac
 import ipaddress
 import socket
+import threading
 import time
 from urllib.parse import quote, urljoin, urlsplit
 
 import urllib3
-from flask import Blueprint, Response, current_app, request
+from flask import Blueprint, Response, current_app, request, session
 
+from . import imgcache
 from .render import safe_url
 
 proxy_bp = Blueprint("img", __name__)
@@ -29,6 +31,12 @@ MAX_BYTES = 10 * 1024 * 1024
 MAX_REDIRECTS = 3
 TOTAL_SECONDS = 20  # whole download, so a server trickling bytes can't hold a worker
 TIMEOUT = urllib3.Timeout(connect=5, read=10)
+
+# Guests share these: however many addresses a scraper uses, it can't make PieBB fetch more images
+# than this. A cached image doesn't count, so an ordinary visitor browsing the same pages is fine.
+_fetch_lock = threading.Lock()
+_fetches = {"tokens": None, "last": 0.0}
+_inflight = {"sem": None, "size": None}
 
 
 def _sign(url):
@@ -152,20 +160,65 @@ def _fetch(url):
         _done(resp)
 
 
+def _guest_may_fetch():
+    """Whether a guest may make PieBB fetch an image it hasn't got: a shared budget per minute and a
+    cap on fetches at the same time. Returns a semaphore to release, True, or False."""
+    cfg, workers = current_app.config, current_app.config["WORKERS"]
+    now = time.monotonic()
+    per_minute = cfg["GUEST_IMAGE_LIMIT"] / workers
+    if per_minute:
+        burst = max(per_minute / 4, 1.0)
+        with _fetch_lock:
+            tokens = burst if _fetches["tokens"] is None else min(
+                burst, _fetches["tokens"] + (now - _fetches["last"]) * per_minute / 60)
+            _fetches["last"] = now
+            if tokens < 1:
+                _fetches["tokens"] = tokens
+                return False
+            _fetches["tokens"] = tokens - 1
+    size = cfg["GUEST_IMAGE_CONCURRENCY"]
+    if not size:
+        return True
+    with _fetch_lock:
+        if _inflight["size"] != size:
+            _inflight["sem"] = threading.BoundedSemaphore(max(1, round(size / workers)))
+            _inflight["size"] = size
+        sem = _inflight["sem"]
+    return sem if sem.acquire(blocking=False) else False
+
+
 @proxy_bp.route("/img")
 def image():
     url = request.args.get("u", "")
     sig = request.args.get("s", "")
     if not url or not hmac.compare_digest(sig.encode("utf-8", "replace"), _sign(url).encode()):
         return _fail(403)
-    try:
-        ctype, body = _fetch(url)
-    except Blocked as e:
-        return _fail(e.args[0] if e.args and isinstance(e.args[0], int) else 403)
-    except (urllib3.exceptions.HTTPError, OSError):
-        return _fail(502)
-    except ValueError:  # malformed address in the post (e.g. a port like :99999)
-        return _fail(400)
+    hit = imgcache.get(url)
+    if hit is not None and hit[1] is None:  # known broken: answer without asking that server again
+        return _fail(hit[0])
+    if hit is None:
+        guest = not session.get("jwt")
+        slot = _guest_may_fetch() if guest else True
+        if slot is False:
+            # a scraper is pulling images faster than PieBB will fetch them: no fetch, no PieFed work
+            return _fail(429)
+        try:
+            ctype, body = _fetch(url)
+            imgcache.put(url, ctype, body)
+        except Blocked as e:
+            return _fail(_remember(url, e.args[0] if e.args and isinstance(e.args[0], int) else 403))
+        except (urllib3.exceptions.HTTPError, OSError):
+            return _fail(_remember(url, 502))
+        except ValueError:  # malformed address in the post (e.g. a port like :99999)
+            return _fail(_remember(url, 400))
+        finally:
+            if slot is not True:
+                try:
+                    slot.release()
+                except ValueError:
+                    pass
+    else:
+        ctype, body = hit
     return Response(body, mimetype=ctype, headers={
         "Cache-Control": "public, max-age=86400, immutable",
         "Content-Security-Policy": "default-src 'none'; sandbox",
@@ -174,6 +227,12 @@ def image():
     })
 
 
+def _remember(url, status):
+    imgcache.put_failure(url, status)
+    return status
+
+
 def _fail(status):
     """A bare error for a broken image: no HTML page (that would cost PieFed API calls per image)."""
-    return Response(b"", status=status, headers={"Cache-Control": "public, max-age=600"})
+    cache = "no-store" if status == 429 else "public, max-age=600"
+    return Response(b"", status=status, headers={"Cache-Control": cache})
