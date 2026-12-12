@@ -34,7 +34,7 @@
           <a href="{{ url_for('bb.profile', username=me.user_name) }}">Profile</a>
           <form method="post" action="{{ url_for('bb.logout') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btnlink" type="submit">Log out [ {{ me.user_name }} ]</button></form>
         {% else %}
-          <a href="{{ piefed_url }}/auth/register">Register</a>
+          {% if registration_open %}<a href="{{ url_for('bb.register') }}">Register</a>{% endif %}
           <a href="{{ url_for('bb.login', next=request.full_path) }}">Log in</a>
         {% endif %}
       </div>

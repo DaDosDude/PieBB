@@ -223,7 +223,11 @@ def site(r):
                     "languages": [{"id": i(d(x).get("id")), "name": s(d(x).get("name")) or ""}
                                   for x in lst(st.get("all_languages")) if i(d(x).get("id")) is not None]},
            "admins": _views(r.get("admins"), person_view, "person"), "my_user": None,
-           "version": s(r.get("version"))}
+           "version": s(r.get("version")),
+           # PieFed keeps these inside "site"; older builds had them at the top level
+           "registration_mode": s(st.get("registration_mode")) or s(r.get("registration_mode")),
+           "captcha_enabled": b(st.get("captcha_enabled")) if "captcha_enabled" in st else b(r.get("captcha_enabled")),
+           "application_question": s(st.get("application_question")) or s(r.get("application_question"))}
     if my:
         out["my_user"] = {"local_user_view": {"person": person(d(my.get("local_user_view")).get("person"))},
                           "moderates": moderator_views(my.get("moderates"))}
@@ -418,6 +422,10 @@ def _registrations(items):
 NORMALIZERS = {
     "/site": site,
     "/user/me": user_me,
+    "/user/get_captcha": lambda r: {"png": s(d(d(r).get("ok")).get("png")), "wav": s(d(d(r).get("ok")).get("wav")),
+                                    "uuid": s(d(d(r).get("ok")).get("uuid"))},
+    "/user/register": lambda r: {"jwt": s(d(r).get("jwt")), "registration_created": b(d(r).get("registration_created")),
+                                 "verify_email_sent": b(d(r).get("verify_email_sent"))},
     "/user/mentions": lambda r: _inbox(r),
     "/user/replies": lambda r: _inbox(r),
     "/user/activity_alert/list": lambda r: {key: [x for x in (i(d(v).get("id")) for v in lst(d(r).get(key))) if x is not None]

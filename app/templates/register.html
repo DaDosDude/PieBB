@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}Register :: {% endblock %}
+{% block sidebar %}{% endblock %}
+{% block content %}
+<table width="100%"><tr><td class="nav"><a href="{{ url_for('bb.index') }}">{{ forum_title }} Forum Index</a> &raquo; Register</td></tr></table>
+<form method="post" autocomplete="on">{{ m.csrf() }}
+<input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
+<table class="forumline formtable">
+  <tr><th colspan="2">Register on {{ forum_title }}</th></tr>
+  <tr><td class="row1 gen" width="35%"><b>Username</b><br><span class="gensmall">Letters, digits and _ ; can't be changed later</span></td>
+      <td class="row2"><input type="text" name="username" maxlength="50" value="{{ form.username }}" autocomplete="username" required></td></tr>
+  <tr><td class="row1 gen"><b>Email address</b><br><span class="gensmall">Used to confirm your account and to reset a forgotten password</span></td>
+      <td class="row2"><input type="email" name="email" maxlength="255" value="{{ form.email }}" autocomplete="email" required></td></tr>
+  <tr><td class="row1 gen"><b>Password</b><br><span class="gensmall">8 to 128 characters</span></td>
+      <td class="row2"><input type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" required></td></tr>
+  <tr><td class="row1 gen"><b>Password again</b></td>
+      <td class="row2"><input type="password" name="password_verify" minlength="8" maxlength="128" autocomplete="new-password" required></td></tr>
+  {% if question %}
+  <tr><td class="row1 gen" valign="top"><b>{{ question }}</b><br><span class="gensmall">An admin reads your answer before your account is opened</span></td>
+      <td class="row2"><textarea name="answer" rows="4" maxlength="512" required>{{ form.answer }}</textarea></td></tr>
+  {% endif %}
+  {% if captcha %}
+  <tr><td class="row1 gen" valign="top"><b>Type what you see</b><br><span class="gensmall">This keeps out automated sign-ups</span></td>
+      <td class="row2 gen"><img src="data:image/png;base64,{{ captcha.png }}" alt="The characters to type" style="vertical-align:middle;background:#fff">
+        {% if captcha.wav %}<br><audio controls preload="none" src="data:audio/wav;base64,{{ captcha.wav }}" style="height:28px;margin-top:4px"></audio>{% endif %}
+        <br><input type="text" name="captcha_answer" autocomplete="off" required>
+        <input type="hidden" name="captcha_uuid" value="{{ captcha.uuid }}"></td></tr>
+  {% endif %}
+  <tr><td class="row1 gen"><b>Options</b></td>
+      <td class="row2 gen"><label><input type="checkbox" name="show_nsfw" value="1"{% if form.show_nsfw %} checked{% endif %}> Show content marked NSFW</label></td></tr>
+  <tr style="position:absolute;left:-9999px" aria-hidden="true"><td><label>Leave this empty<input type="text" name="piebb_confirm" tabindex="-1" autocomplete="off"></label></td><td></td></tr>
+  <tr><td class="catBottom center" colspan="2"><input type="submit" value="Register"></td></tr>
+</table>
+</form>
+<p class="gensmall center">{% if mode == 'RequireApplication' %}New accounts are opened by an admin after reading your answer.{% endif %}
+Already a member? <a href="{{ url_for('bb.login') }}">Log in</a>.</p>
+{% endblock %}

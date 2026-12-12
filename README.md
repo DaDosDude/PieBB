@@ -18,6 +18,9 @@ and comments become replies. Replies are shown flat and in order, each quoting t
   edit and delete (polls and events too), preview, a formatting toolbar and image upload.
   Scheduled topics (post later, once or repeating), "Get title" for links, accepted answers in Q&A forums,
   and name suggestions for forums and users.
+- **Signing up:** registration happens on PieBB, in the forum's own look — with the captcha, the
+  application question and email verification when your instance uses them (PieFed 1.9.5.1+).
+  The Register link disappears when registration is closed.
 - **Members:** profile and settings (name, avatar, bio, preferences), your forums, votes, subscriptions, following topics,
   alerts for new topics in a forum, category or feed,
   saved posts, blocking (users, forums, sites, link domains), blocklists, hiding topics, reports, notifications

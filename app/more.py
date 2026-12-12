@@ -490,3 +490,79 @@ def edit_blocklist(blocklist_id=None):
                 except ApiError as e:
                     flash(f"PieFed didn't make it: {e.message}")
     return render_template("blocklist_form.html", b=b, form=form)
+
+
+# ---- signing up ----------------------------------------------------------------------------------
+
+def registration_info():
+    """What the instance asks of a new member: ("Open"|"RequireApplication"|"Closed", question)."""
+    from .views import site
+    s = site()
+    return s.get("registration_mode") or "Open", s.get("application_question") or ""
+
+
+def _captcha():
+    try:
+        c = piefed.get("/user/get_captcha", cache=False)
+    except ApiError:
+        return None
+    return c if c.get("uuid") and c.get("png") else None
+
+
+@bp.route("/register", methods=["GET", "POST"])
+def register():
+    from .views import csrf_token, logged_in, safe_target
+    if logged_in():
+        return redirect(url_for("bb.index"))
+    mode, question = registration_info()
+    if mode == "Closed":
+        flash("This forum isn't taking new members at the moment.")
+        return redirect(url_for("bb.login"))
+    form = {k: request.form.get(k, "").strip() for k in ("username", "email", "answer")}
+    form["show_nsfw"] = bool(request.form.get("show_nsfw"))
+    # PieFed's /site reports captcha_enabled with a different default than its register route uses,
+    # so instead of trusting the flag PieBB asks for a captcha and shows one whenever it gets one
+    captcha = _captcha()
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        payload = {"username": form["username"], "email": form["email"], "password": password,
+                   "password_verify": request.form.get("password_verify", ""),
+                   "show_nsfw": form["show_nsfw"]}
+        # PieFed declines a registration when the honeypot key is *present*, whatever its value,
+        # so it is only sent on when something actually filled the trap field in
+        if request.form.get("piebb_confirm", "").strip():
+            payload["honeypot"] = request.form["piebb_confirm"]
+        if question:
+            payload["answer"] = form["answer"]
+        if request.form.get("captcha_uuid"):
+            payload["captcha_uuid"] = request.form.get("captcha_uuid", "")
+            payload["captcha_answer"] = request.form.get("captcha_answer", "").strip()
+        problem = None
+        if password != payload["password_verify"]:
+            problem = "The two passwords aren't the same."
+        elif not form["username"] or not form["email"]:
+            problem = "Fill in a username and an email address."
+        elif question and not form["answer"]:
+            problem = "Please answer the question below."
+        if problem:
+            flash(problem)
+            return render_template("register.html", form=form, question=question, captcha=captcha, mode=mode)
+        try:
+            res = piefed.post("/user/register", payload, keep=("answer", "show_nsfw"))
+        except ApiError as e:
+            flash(e.message or "The forum didn't accept that registration.")
+            return render_template("register.html", form=form, question=question, captcha=_captcha(), mode=mode)
+        if res.get("jwt"):
+            session.clear()
+            session["jwt"] = res["jwt"]
+            csrf_token()
+            flash(f"Welcome, {form['username']}.")
+            return redirect(safe_target(request.form.get("next") or "/"))
+        if res.get("registration_created"):
+            flash("Your application has been sent. An admin will look at it, and you'll hear by email.")
+        elif res.get("verify_email_sent"):
+            flash("Almost there: open the link in the email we just sent to finish signing up.")
+        else:
+            flash("Your account has been made. You can log in now.")
+        return redirect(url_for("bb.login"))
+    return render_template("register.html", form=form, question=question, captcha=captcha, mode=mode)

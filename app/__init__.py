@@ -148,7 +148,7 @@ def create_app():
                    if app.config["IMAGE_PROXY"] else "* data:")
         resp.headers.setdefault(
             "Content-Security-Policy",
-            f"default-src 'self'; img-src {img_src}; media-src 'self'; style-src 'self' 'unsafe-inline'; "
+            f"default-src 'self'; img-src {img_src}; media-src 'self' data:; style-src 'self' 'unsafe-inline'; "
             "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; "
             "form-action 'self'; frame-ancestors 'none'")
         return resp

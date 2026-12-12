@@ -110,10 +110,32 @@ def auth():
     return "admin" if tok.startswith(ADMIN_JWT) else "user"
 
 
+ISSUED = set()  # tokens handed out by /user/login, so a test can expire them all
+
+
+@app.post("/api/alpha/_expire_tokens")
+def expire_tokens():
+    REVOKED.update(ISSUED)
+    return jsonify({"revoked": len(REVOKED)})
+
+
+PRIVATE = {"on": False}  # like PieFed's private_instance: the API refuses callers with no login
+
+
+@app.post("/api/alpha/_private")
+def set_private():
+    PRIVATE["on"] = bool((request.get_json(silent=True) or {}).get("on"))
+    return jsonify({"private": PRIVATE["on"]})
+
+
 @app.before_request
 def require_valid_token():
-    if not request.path.startswith("/api/alpha/_calls") and auth() == "bad":
+    if request.path.startswith("/api/alpha/_"):
+        return None
+    if auth() == "bad":
         return err("incorrect_login")
+    if PRIVATE["on"] and auth() is None and request.path != "/api/alpha/user/login":
+        return err("instance_is_private", "instance_is_private")
 
 
 @app.before_request
@@ -137,10 +159,25 @@ def reset_calls():
     return jsonify({"count": 0})
 
 
+SITE_MODE = {"mode": "Open", "captcha": False, "verify_email": False, "question": ""}
+
+
+@app.post("/api/alpha/_site_mode")
+def set_site_mode():
+    SITE_MODE.update(request.get_json(silent=True) or {})
+    return jsonify(SITE_MODE)
+
+
 @app.get("/api/alpha/site")
 def site():
     out = {"site": {"name": "RetroFed", "description": "Retro computing & gaming", "actor_id": "https://retrofed.com",
                     "user_count": 1234, "enable_downvotes": True, "sidebar": "<h2>Welcome</h2><p>Be nice.</p>", "sidebar_md": "## Welcome\n\nBe nice. **Rules:**\n\n1. No spam\n2. Stay retro"}, "version": "1.8.6", "admins": [{"person": person(5, "DosDude"), "counts": {}, "is_admin": True}]}
+    # PieFed puts these inside "site", not at the top level
+    out["site"]["registration_mode"] = SITE_MODE["mode"]
+    out["site"]["captcha_enabled"] = SITE_MODE["captcha"]
+    out["site"]["require_email_verification"] = SITE_MODE["verify_email"]
+    if SITE_MODE["mode"] == "RequireApplication":
+        out["site"]["application_question"] = SITE_MODE["question"] or "Why do you want to join?"
     if request.headers.get("Authorization"):
         if auth() == "admin":
             out["my_user"] = {"local_user_view": {"person": person(5, "DosDude"), "local_user": {}, "counts": {}},
@@ -224,13 +261,50 @@ def search():
                     "communities": [cview(COMMS[0])], "users": []})
 
 
+@app.get("/api/alpha/user/get_captcha")
+def get_captcha():
+    if not SITE_MODE["captcha"]:  # PieFed raises when captcha is off, which is how PieBB knows
+        return err("Captcha disabled on this instance")
+    return jsonify({"ok": {"png": "iVBORw0KGgo=", "wav": "UklGRgA=", "uuid": "cap-1234"}})
+
+
+REGISTERED = []
+
+
+@app.post("/api/alpha/user/register")
+def register():
+    d = request.get_json() or {}
+    if "honeypot" in d:  # PieFed checks for the key, not for a value
+        return err("registration declined")
+    if d.get("password") != d.get("password_verify"):
+        return err("passwords don't match")
+    if d.get("username") in ("plainuser", "DosDude"):
+        return err("username already in use elsewhere")
+    if SITE_MODE["captcha"] and d.get("captcha_answer") != "ABCD":
+        return err("captcha incorrect")
+    if SITE_MODE["mode"] == "Closed":
+        return err("registration is closed")
+    REGISTERED.append(d.get("username"))
+    if SITE_MODE["mode"] == "RequireApplication":
+        if not (d.get("answer") or "").strip():
+            return err("answer field is required with registration")
+        return jsonify({"jwt": None, "registration_created": True, "verify_email_sent": False})
+    if SITE_MODE["verify_email"]:
+        return jsonify({"jwt": None, "registration_created": False, "verify_email_sent": True})
+    import secrets as _s
+    return jsonify({"jwt": USER_JWT + "." + _s.token_hex(8), "registration_created": False,
+                    "verify_email_sent": False})
+
+
 @app.post("/api/alpha/user/login")
 def login():
     d = request.get_json()
     if d.get("password") != "pw":
         return err("Bad credentials", "Bad credentials")
     import secrets as _s  # a fresh token per login, like PieFed
-    return jsonify({"jwt": (ADMIN_JWT if d.get("username") == "DosDude" else USER_JWT) + "." + _s.token_hex(8)})
+    jwt = (ADMIN_JWT if d.get("username") == "DosDude" else USER_JWT) + "." + _s.token_hex(8)
+    ISSUED.add(jwt)
+    return jsonify({"jwt": jwt})
 
 
 @app.get("/api/alpha/feed/list")

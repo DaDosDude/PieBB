@@ -217,7 +217,8 @@ def inject():
             "csrf_token": csrf_token, "logged_in": logged_in(), "theme": themes.current(),
             "forum_title": settings.get("forum_title") or (s.get("site") or {}).get("name") or "PieFed",
             "piefed_url": current_app.config["PIEFED_PUBLIC_URL"], "comments_per_page": COMMENTS_PER_PAGE,
-            "piebb_version": VERSION, "piefed_has": piefed.has}
+            "piebb_version": VERSION, "piefed_has": piefed.has,
+            "registration_open": (s.get("registration_mode") or "Open") != "Closed"}
 
 
 @bp.app_errorhandler(HTTPException)
