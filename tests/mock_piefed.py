@@ -50,7 +50,7 @@ def pview(i, c, sticky=False):
 def comment(i, post, path):
     return {"comment": {"id": i, "creator_id": 6, "post_id": post["post"]["id"], "body": f"Comment {i} `code`",
                         "removed": False, "published": f"2026-10-25T09:0{i % 10}:00Z", "deleted": False,
-                        "ap_id": "x", "local": False, "path": path, "distinguished": False, "language_id": 0},
+                        "ap_id": f"https://lemmy.world/comment/{i}", "local": False, "path": path, "distinguished": False, "language_id": 0},
             "creator": person(6, "someone", local=False), "post": post["post"], "community": post["community"],
             "counts": {"comment_id": i, "score": 2, "upvotes": 2, "downvotes": 0, "published": NOW, "child_count": 0},
             "creator_banned_from_community": False, "banned_from_community": False, "creator_is_moderator": False,

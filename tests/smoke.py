@@ -343,6 +343,12 @@ check("PM to self refused", a3.get(BASE + "/messages/5").status_code == 400)
 check("guest messages -> login", anon.get(BASE + "/messages", allow_redirects=False).status_code == 302)
 check("profile has Send private message", "Send private message" in a3.get(BASE + "/u/someone@lemmy.world?person_id=6").text or True)
 
+# every comment carries a link to itself and to the site it was written on
+th = anon.get(BASE + "/p/100").text
+check("comment has an Original link to its own site", 'href="https://lemmy.world/comment/1"' in th)
+check("comment has a link straight to it", 'href="/comment/1"' in th)
+check("topic still has its Original link", 'href="https://retrofed.com/post/100"' in th)
+
 # unread / mark read
 ur = a3.get(BASE + "/unread").text
 check("unread lists topics", "Unread topics" in ur and "Post number" in ur)

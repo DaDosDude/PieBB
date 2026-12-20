@@ -13,7 +13,8 @@ and comments become replies. Replies are shown flat and in order, each quoting t
 - **Forum index:** categories with subcategories, topic/post/member counts and a Last Post column.
   Communities sort by latest activity. There's also a flat forum list.
 - **Topic lists:** the first page is ordered by latest reply, like phpBB, with phpBB-style paging (First / Last / page numbers / jump to page).
-- **Threads:** flat replies with quotes, polls, events, galleries and spoilers. Bare image links display as images.
+- **Threads:** every reply carries a link straight to itself and an **Original** link to the site it
+  was written on, like topics do. Flat replies with quotes, polls, events, galleries and spoilers. Bare image links display as images.
 - **Posting:** new topics (with an optional poll or event, flair and language), crossposting, replies, quick reply,
   edit and delete (polls and events too), preview, a formatting toolbar and image upload.
   Scheduled topics (post later, once or repeating), "Get title" for links, accepted answers in Q&A forums,
@@ -113,6 +114,16 @@ Settings live in `.env` (see `.env.example`):
 
 Admin settings and uploaded themes are stored in the `piebb-data` volume, along with the page and
 image caches below.
+
+## "View in forum" from PieFed (optional)
+
+`extras/piefed-view-in-forum.js` adds a **View in forum** item to the bottom of PieFed's own post and
+comment option menus, so a reader on PieFed can jump to the same thread in PieBB. Edit the forum
+address at the top of the file and paste the whole thing into PieFed's **Admin → Misc**
+(`/admin/misc`), under **Additional JS**. Nothing is installed on the server and PieFed upgrades don't touch it.
+
+It covers the post page, the post lists and comments, in normal and low-bandwidth mode. PieFed fills
+those menus with htmx when they scroll into view, which the script waits for.
 
 ## Scrapers
 
