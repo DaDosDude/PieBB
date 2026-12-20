@@ -260,7 +260,9 @@ def index():
         blocked = blocked_community_ids()
         cats = forums.build_index(blocked=blocked)
         if cats:
-            return render_template("index_topics.html", cats=cats, blocked_count=len(blocked))
+            # members get a forum of their own above the categories: everything they follow
+            mine = [{"rows": [forums.subscribed_row()], "url": None}] if logged_in() else []
+            return render_template("index_topics.html", cats=mine + cats, blocked_count=len(blocked))
 
     listing = request.args.get("type")
     if listing not in LISTINGS or (listing == "Subscribed" and not logged_in()):
@@ -296,6 +298,21 @@ def topic(topic_id):
     if not t:
         abort(404)
     return _node_listing("topic", t, parent, topic_id=topic_id)
+
+
+@bp.route("/subscribed")
+def subscribed():
+    """Every topic from the forums you follow, ordered like any other forum: latest reply first."""
+    if (r := require_login()):
+        return r
+    page = page_arg()
+    sticky, posts, has_next = bumped_topics({"type_": "Subscribed"}, page, pin_sticky=False)
+    if page > 1 and not posts:  # past the end: show the last page instead
+        return redirect(url_for("bb.subscribed", page=page - 1))
+    node = {"id": None, "name": "Your subscriptions",
+            "description": "Topics from every forum you follow. Subscribe to a forum to add it here."}
+    return render_template("forum.html", kind="subscribed", topic=node, parent=None, alert=None, info=None,
+                           subforums=[], sticky=sticky, posts=posts, page=page, pages=None, has_next=has_next)
 
 
 @bp.route("/f/<int:feed_id>")

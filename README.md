@@ -27,6 +27,8 @@ and comments become replies. Replies are shown flat and in order, each quoting t
   with separate Mentions and Replies tabs, alerts for replies to one post or for a user's new posts, private notes
   on users, private messages (delete, report, leave), unread topics and mark-as-read. Threads say how many
   replies your blocks hide.
+- **Your subscriptions:** a forum of its own above the categories, for members only: every topic from
+  the forums you follow, latest reply first, with mark-as-read like any other forum.
 - **Feeds:** browse, follow and make your own feeds; open feeds from other sites by `~name@site` or link.
   Any fediverse link (topic, reply, forum, user) pasted in the search box opens here.
 - **Search:** topics, replies, forums and users, with sorting; search inside a single forum from its page.

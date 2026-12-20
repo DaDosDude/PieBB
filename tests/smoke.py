@@ -351,6 +351,18 @@ check("mark read", "Marked 2 topics as read" in r.text)
 fp = a3.get(BASE + "/c/retrogaming").text
 check("forum has Mark topics read", "Mark topics read" in fp)
 
+# the subscribed forum: members only, laid out like any other forum
+sub = a3.get(BASE + "/subscribed")
+check("subscribed forum loads", sub.status_code == 200 and "Your subscriptions" in sub.text, sub.status_code)
+check("subscribed forum lists topics", "topictitle" in sub.text and "Post number" in sub.text)
+check("subscribed forum names each topic's forum", '>in <a href="/c/' in sub.text)
+check("subscribed forum can be marked read", "Mark topics read" in sub.text)
+check("subscribed row on the front page", "Your subscriptions" in a3.get(BASE + "/").text)
+check("no subscribed row for guests", "Your subscriptions" not in anon.get(BASE + "/").text)
+r = anon.get(BASE + "/subscribed", allow_redirects=False)
+check("guests are sent to the login page", r.status_code == 302 and "/login" in r.headers.get("Location", ""),
+      r.status_code)
+
 # moderator CP
 mc = a3.get(BASE + "/modcp").text
 check("modcp loads for admin", "Reported topics" in mc and "Moderator Control Panel" in mc)

@@ -110,6 +110,24 @@ def community_rows(communities):
     return group["rows"]
 
 
+def subscribed_row():
+    """The "Your subscriptions" row above the index: a forum-shaped link to every topic from the
+    forums you follow. No counts (summing them would mean a call per subscribed forum); the Last
+    Post column shows the newest topic, which is one call, cached per login for half a minute."""
+    last = None
+    try:
+        posts = piefed.get("/post/list", cache="user", type_="Subscribed", sort="New", limit=1).get("posts") or []
+    except piefed.ApiError:
+        posts = []
+    if posts:
+        pv = posts[0].get("post") or {}
+        if pv.get("id"):
+            last = {"id": pv["id"], "title": pv.get("title") or "", "time": pv.get("published") or ""}
+    return {"kind": "subscribed", "name": "Your subscriptions", "url": url_for("bb.subscribed"),
+            "description": "Every topic from the forums you follow, newest reply first.",
+            "counts": None, "last": last, "rows": [], "subforums": [], "more": 0}
+
+
 def _last_time(r):
     return ((r.get("last") or {}).get("time")) or ""
 

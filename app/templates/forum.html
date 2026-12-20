@@ -57,7 +57,9 @@
   {{ m.post_table_head() }}
   {% if sticky %}{{ m.post_rows(sticky, kind != 'community') }}<tr><td class="spaceRow" colspan="6"></td></tr>{% endif %}
   {{ m.post_rows(posts, kind != 'community') }}
-  {% if not sticky and not posts %}<tr><td class="row1 center gen" colspan="6">There are no posts in this forum.</td></tr>{% endif %}
+  {% if not sticky and not posts %}<tr><td class="row1 center gen" colspan="6">
+    {%- if kind == 'subscribed' %}Nothing here yet. Subscribe to a forum and its topics show up here.
+    {%- else %}There are no posts in this forum.{% endif %}</td></tr>{% endif %}
   <tr><td class="catBottom" colspan="6"></td></tr>
 </table>
 <table width="100%"><tr>
