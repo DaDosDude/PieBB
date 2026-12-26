@@ -9,13 +9,14 @@ ROUNDS = int(sys.argv[2]) if len(sys.argv) > 2 else 40
 PAGES = ["/", "/?view=flat", "/?view=topics", "/t/10", "/t/11", "/t/12", "/f/70", "/c/retrogaming",
          "/c/amiga@lemmy.world", "/p/101", "/p/102", "/p/103", "/p/104", "/p/101?page=2", "/p/101?page=last",
          "/u/DosDude", "/search?q=a", "/search?q=a&type=Comments", "/search?q=a&type=Communities",
-         "/search?q=a&type=Users", "/comment/1", "/login"]
+         "/search?q=a&type=Users", "/comment/1", "/login", "/register", "/subscribed"]
 LOGGED = ["/admin/", "/admin/settings", "/admin/themes", "/admin/layout", "/admin/moderation", "/admin/moderation?show=modlog", "/admin/moderation?all=1",
           "/admin/moderation?show=modlog&page=2",
           "/c/retrogaming/new", "/p/101/reply", "/p/101/reply?quote=1", "/p/101/reply?parent=1&quote=1",
           "/mod/ban?community_id=1&user_id=6", "/p/105", "/p/101/edit", "/notifications",
           "/notifications?show=all", "/messages", "/messages/6", "/unread", "/modcp", "/modcp?show=modlog",
-          "/report/post/101", "/report/comment/1"]
+          "/report/post/101", "/report/comment/1", "/subscribed", "/subscribed?page=2", "/saved",
+          "/feeds", "/blocklists", "/scheduled", "/settings"]
 errors = {}
 
 

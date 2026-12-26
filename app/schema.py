@@ -419,6 +419,30 @@ def _registrations(items):
     return [x for x in (registration(r) for r in lst(items)) if x["user_id"] is not None]
 
 
+def feed(v, depth=0):
+    """One feed as the feed pages read it, children included. A feed with no usable id is dropped by
+    _feeds below, because every row links to /f/<id>."""
+    f = d(v)
+    return {"id": i(f.get("id")), "name": s(f.get("name")), "title": s(f.get("title")),
+            "description": s(f.get("description")), "ap_domain": s(f.get("ap_domain")),
+            "local": b(f.get("local")), "public": b(f.get("public")), "nsfw": b(f.get("nsfw")),
+            "owner": b(f.get("owner")), "subscribed": b(f.get("subscribed")),
+            "activity_alert": b(f.get("activity_alert")), "actor_id": s(f.get("actor_id")),
+            "icon": s(f.get("icon")), "user_id": i(f.get("user_id")),
+            # the feed tree reads this to decide whether a feed shows its children's posts too
+            "show_posts_from_children": b(f.get("show_posts_from_children")),
+            "communities_count": i(f.get("communities_count"), 0), "parent_feed_id": i(f.get("parent_feed_id")),
+            "subscriptions_count": i(f.get("subscriptions_count"), 0),
+            "communities": [c for c in (community_view(x) for x in lst(f.get("communities"))) if c],
+            "children": _feeds(f.get("children"), depth + 1)}
+
+
+def _feeds(v, depth=0):
+    if depth > 20:  # a feed that is somehow its own ancestor must not recurse forever
+        return []
+    return [x for x in (feed(y, depth) for y in lst(v)) if x["id"] is not None]
+
+
 NORMALIZERS = {
     "/site": site,
     "/user/me": user_me,
@@ -430,6 +454,7 @@ NORMALIZERS = {
     "/user/replies": lambda r: _inbox(r),
     "/user/activity_alert/list": lambda r: {key: [x for x in (i(d(v).get("id")) for v in lst(d(r).get(key))) if x is not None]
                                             for key in ("topics", "feeds")},
+    "/feed/list": lambda r: {"feeds": _feeds(d(r).get("feeds"))},
     "/post": _resp(post_view=post_view, community_view=community_view, moderators=moderator_views),
     "/post/list": _resp(posts=_post_list),
     "/comment": _resp(comment_view=comment_view),
