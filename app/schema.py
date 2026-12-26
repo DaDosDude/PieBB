@@ -420,21 +420,21 @@ def _registrations(items):
 
 
 def feed(v, depth=0):
-    """One feed as the feed pages read it, children included. A feed with no usable id is dropped by
-    _feeds below, because every row links to /f/<id>."""
+    """One feed as the feed pages and the feed tree read it. Everything PieFed sent is kept as it
+    came, because what a feed carries differs by PieFed version (its forums, for one, come in more
+    than one shape); only the fields PieBB itself reads are given a guaranteed type on top, and a
+    feed with no usable id is dropped by _feeds below, because every row links to /f/<id>."""
     f = d(v)
-    return {"id": i(f.get("id")), "name": s(f.get("name")), "title": s(f.get("title")),
-            "description": s(f.get("description")), "ap_domain": s(f.get("ap_domain")),
-            "local": b(f.get("local")), "public": b(f.get("public")), "nsfw": b(f.get("nsfw")),
-            "owner": b(f.get("owner")), "subscribed": b(f.get("subscribed")),
-            "activity_alert": b(f.get("activity_alert")), "actor_id": s(f.get("actor_id")),
-            "icon": s(f.get("icon")), "user_id": i(f.get("user_id")),
-            # the feed tree reads this to decide whether a feed shows its children's posts too
-            "show_posts_from_children": b(f.get("show_posts_from_children")),
-            "communities_count": i(f.get("communities_count"), 0), "parent_feed_id": i(f.get("parent_feed_id")),
-            "subscriptions_count": i(f.get("subscriptions_count"), 0),
-            "communities": [c for c in (community_view(x) for x in lst(f.get("communities"))) if c],
-            "children": _feeds(f.get("children"), depth + 1)}
+    out = dict(f)
+    out.update({"id": i(f.get("id")), "name": s(f.get("name")), "title": s(f.get("title")),
+                "description": s(f.get("description")), "ap_domain": s(f.get("ap_domain")),
+                "local": b(f.get("local")), "public": b(f.get("public")), "nsfw": b(f.get("nsfw")),
+                "owner": b(f.get("owner")), "subscribed": b(f.get("subscribed")),
+                "communities_count": i(f.get("communities_count"), 0),
+                "subscriptions_count": i(f.get("subscriptions_count"), 0),
+                "parent_feed_id": i(f.get("parent_feed_id")),
+                "children": _feeds(f.get("children"), depth + 1)})
+    return out
 
 
 def _feeds(v, depth=0):

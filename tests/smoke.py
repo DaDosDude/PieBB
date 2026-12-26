@@ -357,6 +357,12 @@ check("mark read", "Marked 2 topics as read" in r.text)
 fp = a3.get(BASE + "/c/retrogaming").text
 check("forum has Mark topics read", "Mark topics read" in fp)
 
+# a feed with forums is its own category on the index, listing those forums; normalizing the feed's
+# forums into the wrong shape empties it and the whole category disappears
+idx = a3.get(BASE + "/").text
+check("a feed's forums are listed on the index",
+      'href="/c/retrogaming"' in idx and 'href="/c/amiga@lemmy.world"' in idx)
+
 # the subscribed forum: members only, laid out like any other forum
 sub = a3.get(BASE + "/subscribed")
 check("subscribed forum loads", sub.status_code == 200 and "Your subscriptions" in sub.text, sub.status_code)

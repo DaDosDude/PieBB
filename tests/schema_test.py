@@ -33,6 +33,18 @@ check("counts default to 0, not None", f["communities_count"] == 0 and f["subscr
 check("children are normalized too", [c["id"] for c in f["children"]] == [13], f["children"])
 check("a bool field stays a bool", f["subscribed"] is True and f["public"] is False)
 
+# PieFed sends a feed's forums as plain community objects, not community_view wrappers. Normalizing
+# them into the wrong shape empties every feed, and the index then drops the feed's own category.
+plain = schema.normalize("/feed/list", {"feeds": [{"id": 5, "communities": [
+    {"id": 1, "name": "retrogaming", "title": "Retro Gaming"}, {"id": 2, "name": "amiga"}, {"nope": True}]}]})
+cs = plain["feeds"][0]["communities"]
+check("a feed keeps its forums exactly as PieFed sent them", [c.get("id") for c in cs] == [1, 2, None], cs)
+wrapped = schema.normalize("/feed/list", {"feeds": [{"id": 6, "communities": [
+    {"community": {"id": 9, "name": "wrapped"}}]}]})["feeds"][0]["communities"]
+check("a wrapped forum is left wrapped, not dropped", wrapped[0]["community"]["id"] == 9, wrapped)
+odd = schema.normalize("/feed/list", {"feeds": [{"id": 8, "icon": "/i.png", "some_new_field": 42}]})["feeds"][0]
+check("fields PieBB doesn't read are passed through", odd["icon"] == "/i.png" and odd["some_new_field"] == 42, odd)
+
 deep = {"id": 1, "children": []}
 node = deep
 for n in range(2, 40):  # a feed that is its own ancestor must not recurse forever
